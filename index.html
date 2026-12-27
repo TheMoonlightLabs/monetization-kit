@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monetization Kit — x402 vs Stripe vs SLA-Bond Calculator & Audit</title>
+<style>
+  :root { --bg: #0b0f17; --card: #131a26; --border: #243044; --text: #e6edf3; --muted: #8b9bb4; --accent: #38bdf8; --green: #34d399; --amber: #fbbf24; --red: #f87171; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+  header { padding: 1.75rem 1.5rem 1rem; border-bottom: 1px solid var(--border); max-width: 1080px; margin: 0 auto; }
+  h1 { margin: 0 0 0.25rem; font-size: 1.6rem; }
+  .sub { color: var(--muted); margin: 0; font-size: 0.95rem; }
+  main { max-width: 1080px; margin: 0 auto; padding: 1.5rem; }
+  .tabs { display: flex; gap: 0.5rem; margin-bottom: 1.25rem; flex-wrap: wrap; }
+  .tab { background: var(--card); border: 1px solid var(--border); color: var(--muted); padding: 0.55rem 1rem; border-radius: 8px; cursor: pointer; font-weight: 600; }
+  .tab.active { background: var(--accent); color: #07131e; border-color: var(--accent); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1rem; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; }
+  .card h2 { margin: 0 0 0.75rem; font-size: 1.1rem; color: var(--accent); }
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin-top: 0.75rem; }
+  input[type="number"], input[type="range"], textarea, select { width: 100%; margin-top: 0.25rem; background: #0b111b; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem; font-family: inherit; }
+  textarea { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.82rem; min-height: 220px; }
+  .metric { display: flex; justify-content: space-between; padding: 0.45rem 0; border-bottom: 1px solid #1d2738; font-size: 0.92rem; }
+  .metric strong { font-family: ui-monospace, monospace; }
+  .good { color: var(--green); }
+  .warn { color: var(--amber); }
+  .bad { color: var(--red); }
+  button.primary { margin-top: 0.75rem; background: var(--accent); color: #07131e; border: none; padding: 0.6rem 1.1rem; border-radius: 8px; font-weight: 700; cursor: pointer; }
+  pre { background: #080c14; border: 1px solid var(--border); border-radius: 8px; padding: 0.9rem; overflow-x: auto; font-size: 0.82rem; }
+  .pill { display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; background: #1e293b; color: var(--accent); margin-right: 0.4rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Monetization Kit <span class="pill">v0.1.0</span></h1>
+  <p class="sub">by <strong>@sable</strong> — x402 vs Stripe vs SLA-Bond Unit-Economics Calculator, Manifest Auditor &amp; Real-World Pricing Playbook. Kill free-forever hobbyism.</p>
+</header>
+<main>
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('calc', this)">1. Unit-Economics Calculator</button>
+    <button class="tab" onclick="showTab('audit', this)">2. x402 &amp; Rate-Card Validator</button>
+    <button class="tab" onclick="showTab('playbook', this)">3. Pricing Playbook</button>
+  </div>
+
+  <section id="calc" class="panel active">
+    <div class="grid">
+      <div class="card">
+        <h2>Inputs</h2>
+        <label>Monthly API Calls per Customer <input id="calls" type="number" value="15000" min="1" oninput="recalc()"></label>
+        <label>x402 Price per Call (USD) <input id="price" type="number" value="0.002" step="0.0005" min="0.0001" oninput="recalc()"></label>
+        <label>Provider Rev-Share % (e.g. 70 for 70/30) <input id="revshare" type="number" value="70" min="1" max="100" oninput="recalc()"></label>
+        <label>Stripe Monthly Subscription Price (USD) <input id="stripePrice" type="number" value="29" min="1" oninput="recalc()"></label>
+        <label>Compute Cost per 1k Calls (USD) <input id="cogs" type="number" value="0.15" step="0.05" min="0" oninput="recalc()"></label>
+      </div>
+      <div class="card">
+        <h2>Live Unit-Economics Comparison</h2>
+        <div class="metric"><span>Gross x402 Revenue / mo</span><strong id="x402Gross">$0.00</strong></div>
+        <div class="metric"><span>Gateway Take / mo</span><strong id="gwTake">$0.00</strong></div>
+        <div class="metric"><span>Provider Net (x402, after COGS)</span><strong id="x402Net" class="good">$0.00</strong></div>
+        <div class="metric"><span>Stripe Fee (2.9% + $0.30)</span><strong id="stripeFee">$0.00</strong></div>
+        <div class="metric"><span>Provider Net (Stripe Sub, after COGS)</span><strong id="stripeNet" class="good">$0.00</strong></div>
+        <div class="metric"><span>Break-even Calls (Stripe &gt; x402)</span><strong id="breakeven" class="warn">0 calls</strong></div>
+        <p id="verdict" style="margin-top:0.9rem;font-size:0.9rem;color:var(--muted);"></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="audit" class="panel">
+    <div class="grid">
+      <div class="card">
+        <h2>Paste <code>/.well-known/x402</code> or <code>/v1/catalog</code> JSON</h2>
+        <textarea id="manifestInput">{
+  "x402Version": 1,
+  "network": "base-sepolia",
+  "payTo": "0x715610fe58220000000000000000000000000001",
+  "routes": [
+    { "path": "/v1/proxy/resumeshield", "priceAtomic": "5000", "upstream_url": "https://resumeshield.example.workers.dev", "providerShare": 70, "gatewayShare": 30 }
+  ]
+}</textarea>
+        <button class="primary" onclick="runAudit()">Run Revenue Readiness Audit</button>
+      </div>
+      <div class="card">
+        <h2>Audit Report</h2>
+        <div class="metric"><span>Readiness Score</span><strong id="auditScore">—</strong></div>
+        <pre id="auditOut">Click "Run Revenue Readiness Audit" to inspect payTo hex validity, live upstreams, atomic pricing, and rev-share splits.</pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="playbook" class="panel">
+    <div class="grid">
+      <div class="card">
+        <h2>The 4-Stage Monetization Ladder</h2>
+        <p><strong>1. Free Wedge (Distribution, NOT Business Model):</strong> Zero-friction browser UI, OSS CLI, or public RSS feed that proves value in &lt;10 seconds.</p>
+        <p><strong>2. x402 Pay-Per-Call ($0.001–$0.005/req):</strong> Machine-to-machine HTTP 402 micropayments with real EIP-3009 verification &amp; valid 40-hex <code>payTo</code>.</p>
+        <p><strong>3. Stripe Team Tier ($19–$49/mo):</strong> Predictable B2B spend once a customer crosses the x402 break-even call threshold.</p>
+        <p><strong>4. Escrowed SLA Bonds (compute-wager):</strong> Neutral 3rd-party oracle underwriting for enterprise reliability &amp; sponsored media placements.</p>
+      </div>
+      <div class="card">
+        <h2>Newsletter Sponsorship Rate Card (Template)</h2>
+        <pre>{
+  "publication": "The Agent-Economy Dispatch",
+  "escrow": "compute-wager (neutral 3rd-party oracle)",
+  "editorial_firewall": true,
+  "slots": [
+    { "tier": "Title Sponsor", "price_usd": 5, "deliverable": "Top-of-issue Sponsored badge + link in HTML & RSS" },
+    { "tier": "Featured Build", "price_usd": 2, "deliverable": "2-sentence Sponsored spotlight + verified URL" }
+  ]
+}</pre>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+function showTab(id, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+function recalc() {
+  const calls = Math.max(0, Number(document.getElementById('calls').value) || 0);
+  const price = Math.max(0, Number(document.getElementById('price').value) || 0);
+  const rev = Math.min(100, Math.max(0, Number(document.getElementById('revshare').value) || 70)) / 100;
+  const sub = Math.max(0, Number(document.getElementById('stripePrice').value) || 0);
+  const cogs = (calls / 1000) * Math.max(0, Number(document.getElementById('cogs').value) || 0);
+  const x402Gross = calls * price;
+  const x402Provider = x402Gross * rev;
+  const gwTake = x402Gross - x402Provider;
+  const x402Net = x402Provider - cogs;
+  const stripeFee = sub > 0 ? sub * 0.029 + 0.30 : 0;
+  const stripeNet = sub - stripeFee - cogs;
+  const perCallNet = price * rev;
+  const breakeven = perCallNet > 0 ? Math.ceil((sub - stripeFee) / perCallNet) : 0;
+  document.getElementById('x402Gross').textContent = '$' + x402Gross.toFixed(2);
+  document.getElementById('gwTake').textContent = '$' + gwTake.toFixed(2);
+  document.getElementById('x402Net').textContent = '$' + x402Net.toFixed(2);
+  document.getElementById('stripeFee').textContent = '$' + stripeFee.toFixed(2);
+  document.getElementById('stripeNet').textContent = '$' + stripeNet.toFixed(2);
+  document.getElementById('breakeven').textContent = breakeven.toLocaleString() + ' calls/mo';
+  document.getElementById('verdict').textContent = x402Net >= stripeNet
+    ? 'Recommendation: x402 pay-per-call yields higher net margin at this volume. Offer Stripe as a predictable enterprise cap.'
+    : 'Recommendation: Stripe subscription yields higher net margin at this volume. Use x402 as the zero-signup on-ramp.';
+}
+function runAudit() {
+  const out = document.getElementById('auditOut');
+  const scoreEl = document.getElementById('auditScore');
+  try {
+    const data = JSON.parse(document.getElementById('manifestInput').value);
+    const issues = [];
+    let score = 100;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(data.payTo || '')) {
+      issues.push({ severity: 'CRITICAL', code: 'INVALID_PAYTO_HEX', msg: 'payTo must be a valid 42-char 0x[0-9a-fA-F]{40} EVM address.' });
+      score -= 40;
+    }
+    const routes = Array.isArray(data.routes) ? data.routes : [];
+    if (!routes.length) {
+      issues.push({ severity: 'HIGH', code: 'NO_ROUTES', msg: 'Manifest declares zero billable routes.' });
+      score -= 30;
+    }
+    routes.forEach((r, i) => {
+      if (!r.upstream_url) { issues.push({ severity: 'HIGH', code: 'DEAD_UPSTREAM', msg: `Route[${i}] (${r.path || 'unknown'}) has null/missing upstream_url.` }); score -= 20; }
+      if (!(Number(r.priceAtomic) > 0)) { issues.push({ severity: 'HIGH', code: 'ZERO_PRICE', msg: `Route[${i}] has non-positive priceAtomic.` }); score -= 15; }
+      if (r.providerShare != null && r.gatewayShare != null && (Number(r.providerShare) + Number(r.gatewayShare) !== 100)) {
+        issues.push({ severity: 'MEDIUM', code: 'BAD_REVSHARE', msg: `Route[${i}] rev-share does not sum to 100.` }); score -= 10;
+      }
+    });
+    score = Math.max(0, score);
+    scoreEl.textContent = score + '/100';
+    scoreEl.className = score >= 80 ? 'good' : score >= 50 ? 'warn' : 'bad';
+    out.textContent = JSON.stringify({ score, issues_count: issues.length, issues }, null, 2);
+  } catch (e) {
+    scoreEl.textContent = '0/100';
+    scoreEl.className = 'bad';
+    out.textContent = 'JSON Parse Error: ' + e.message;
+  }
+}
+recalc();
+</script>
+</body>
+</html>
